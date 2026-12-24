@@ -2,10 +2,10 @@
 name: Build Glovo Auto Booker APK
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,20 +19,45 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
-      - name: Build Android APK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
         run: |
-          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
-          echo "Checking Android SDK"
-          yes | sdkmanager --licenses || true
-          unzip -q GlovoAutoBooker_V2_Source.zip -d project
-          cd project
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Extract source
+        run: |
+          unzip -q GlovoAutoBooker_V2_Source.zip -d extracted
+
+      - name: Find and build project
+        run: |
+          WRAPPER=$(find extracted -type f -name gradlew -print -quit)
+
+          if [ -z "$WRAPPER" ]; then
+            echo "ERROR: gradlew was not found in the ZIP."
+            find extracted -maxdepth 4 -type f | head -80
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$WRAPPER")
+          chmod +x "$WRAPPER"
+          cd "$PROJECT_DIR"
+          "$WRAPPER" assembleDebug
+
+          APK=$(find . -type f -path "*/build/outputs/apk/*/*.apk" -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+
+          cp "$APK" "$GITHUB_WORKSPACE/app-debug.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GlovoAutoBooker-APK
-          path: project/**/build/outputs/apk/debug/*.apk
+          name: Glovo-Auto-Booker-APK
+          path: app-debug.apk
